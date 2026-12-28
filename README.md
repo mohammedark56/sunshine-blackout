@@ -12,9 +12,7 @@ It works with:
 **Watch the 48-second explainer** (no sound)
 
 
-
-Uploading explainer.mp4…
-
+https://github.com/user-attachments/assets/5313aaf3-240f-41fa-b340-38956ae0b784
 
 
 ## What happens
