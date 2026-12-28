@@ -4,14 +4,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SunshineBlackout explainer</title>
+<title>Remote Blackout explainer</title>
 <style>html,body{margin:0;background:#161B42;height:100%}canvas{display:block;width:100%;max-height:100vh;object-fit:contain}</style>
 </head>
 <body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <script>
 const canvas = document.getElementById('c'), g = canvas.getContext('2d', { alpha: false });
-const DURATION = 48, FPS = 30;
+const DURATION = 54, FPS = 30;
 const C = { night: '#232A52', lit: '#8DB2E8', ink: '#161B42', white: '#F1F4FA', desk: '#7A4638', sun: '#F4BE45',
             sunLight: '#F9D57E', table: '#1F6F6B', coral: '#E4604A', sky: '#A9D8F0', sky2: '#5E9FD6', hill: '#3E8E7E' };
 const ROOM = 1270, BAND = 790;
@@ -26,20 +26,20 @@ function disc(x, y, r, color) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle
 // ---------- What happens when ----------
 function state(t) {
   const s = {};
-  s.connected = (t >= 1.2 && t < 28.8) || t >= 33.6;
-  s.phone = t < 20 ? ramp(t, 1.2, 1.5) : t < 31 ? 1 - ramp(t, 28.8, 29.0) : ramp(t, 33.6, 33.9);
+  s.connected = (t >= 1.2 && t < 28.8) || t >= 38.6;
+  s.phone = t < 20 ? ramp(t, 1.2, 1.5) : t < 31 ? 1 - ramp(t, 28.8, 29.0) : ramp(t, 38.6, 38.9);
   if (t < 15) s.cover = ramp(t, 10.9, 11.1);
   else if (t < 25) s.cover = 1 - 0.62 * (ramp(t, 16.2, 16.9) - ramp(t, 17.9, 18.3)); // lifted for a moment, to show what it is
-  else if (t < 32) s.cover = t < 29.2 ? 1 : 0;
-  else s.cover = ramp(t, 34.0, 34.2) - ramp(t, 36.1, 36.3);
+  else if (t < 37) s.cover = t < 29.2 ? 1 : 0;
+  else s.cover = ramp(t, 39.0, 39.2) - ramp(t, 41.1, 41.3);
   s.power = t < 28 ? 1 - ramp(t, 24.4, 24.55) : ramp(t, 30.8, 31.2);
   s.toast = ramp(t, 20.2, 20.6) - ramp(t, 25.6, 25.9);
-  s.lock = ramp(t, 40.6, 40.9);
-  // The visitor: comes to look, leaves when there is nothing to see, and returns for the notification
-  const path = [[5.2, -200], [6.4, 635], [12.6, 635], [14.0, -200], [20.7, -200], [21.7, 635], [25.6, 635], [27.0, -200]];
+  s.lock = ramp(t, 34.6, 34.9) - ramp(t, 38.2, 38.5);
+  // The visitor: comes to look, leaves when there is nothing to see, returns for the notification, and finds the PC locked
+  const path = [[5.2, -200], [6.4, 635], [12.6, 635], [14.0, -200], [20.7, -200], [21.7, 635], [25.6, 635], [27.0, -200], [32.8, -200], [33.9, 635], [36.4, 635], [37.7, -200]];
   s.visitor = -200;
   for (let i = 0; i + 1 < path.length; i++) if (t >= path[i][0]) s.visitor = path[i][1] + (path[i + 1][1] - path[i][1]) * ramp(t, path[i][0], path[i + 1][0]);
-  s.walking = [[5.2, 6.4], [12.6, 14.0], [20.7, 21.7], [25.6, 27.0]].some(p => t > p[0] && t < p[1]);
+  s.walking = [[5.2, 6.4], [12.6, 14.0], [20.7, 21.7], [25.6, 27.0], [32.8, 33.9], [36.4, 37.7]].some(p => t > p[0] && t < p[1]);
   return s;
 }
 
@@ -191,15 +191,16 @@ function link(t, s) {
 
 // ---------- Words ----------
 const captions = [
-  [0, 5, 'You open your PC from your phone.', 'Moonlight or Chrome Remote Desktop shows you the whole desktop.'],
+  [0, 5, 'You open your PC from your phone.', 'With Chrome Remote Desktop, Moonlight or another remote app.'],
   [5, 10, 'Anyone near the PC can watch.', 'Everything you open is on its screens too.'],
-  [10, 15, 'SunshineBlackout turns those screens black.', 'You still see your desktop. People near the PC don\u2019t.'],
+  [10, 15, 'Remote Blackout turns those screens black.', 'You still see your desktop. People near the PC don\u2019t.'],
   [15, 19.5, 'First, a black cover on every screen.', 'It appears within a second, and the remote view doesn\u2019t capture it.'],
   [19.5, 23.7, 'But notifications can still show on top.', 'Windows draws them above normal windows.'],
   [23.7, 28, 'So it switches the monitors off too.', 'Your remote session keeps running.'],
   [28, 33, 'When you disconnect, the screens come back.', 'This can take about 10 seconds.'],
-  [33, 38, 'Need the screens back sooner?', 'Press your own secret shortcut. You choose it during setup.'],
-  [38, 43.2, 'The PC isn\u2019t locked.', 'Lock it before you disconnect if other people can reach it.']
+  [33, 38, 'It can lock the PC too.', 'Tick one box, and Windows asks for your PIN or password.'],
+  [38, 43, 'Need the screens back sooner?', 'Press your own secret shortcut. You choose it during setup.'],
+  [43, 49.2, 'You choose which apps it works with.', 'AnyDesk, TeamViewer and RustDesk are new. Tick them to try them.']
 ];
 function keys(names, t, from, press) {
   const a = ramp(t, from, from + .3); if (a <= 0) return;
@@ -233,28 +234,54 @@ function words(t) {
     g.save(); g.globalAlpha = a; text(c[2], 92, 884, 600, 66, C.ink); text(c[3], 94, 944, 400, 37, '#3A4270'); g.restore();
   });
   timeline(t);
-  if (t > 33 && t < 38) keys(['*', '*', '*'], Math.min(t, 37.7), 33.6, 35.7);
-  if (t > 38) keys(['Win', 'L'], t, 38.6, 40.2);
+  if (t > 33 && t < 37.8) { g.save(); g.globalAlpha = ramp(t, 33.2, 33.5); box(1408, 846, 416, 104, 14, '#FFFFFF'); tick(1436, 874, 48, ramp(t, 34.2, 34.4)); text('Lock Windows', 1508, 912, 600, 40, C.ink); g.restore(); }
+  if (t > 38 && t < 43) keys(['*', '*', '*'], Math.min(t, 42.7), 38.6, 40.7);
+}
+
+function tick(x, y, size, on) {
+  g.save(); g.beginPath(); g.roundRect(x, y, size, size, size * .2); g.fillStyle = '#FFFFFF'; g.fill(); g.strokeStyle = '#8D97B5'; g.lineWidth = 3; g.stroke();
+  if (on > 0) {
+    g.globalAlpha *= on; g.beginPath(); g.roundRect(x, y, size, size, size * .2); g.fillStyle = C.table; g.fill();
+    g.strokeStyle = '#FFFFFF'; g.lineWidth = size * .13; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(x + size * .24, y + size * .53); g.lineTo(x + size * .43, y + size * .71); g.lineTo(x + size * .77, y + size * .31); g.stroke();
+  }
+  g.restore();
+}
+
+// The settings window, over the room
+function settings(t) {
+  const a = ramp(t, 43.1, 43.5); if (a <= 0) return;
+  g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(15,19,48,.62)'; g.fillRect(0, 0, ROOM, BAND);
+  const x = 285, y = 96 + 24 * (1 - a), w = 700, h = 612;
+  box(x + 8, y + 12, w, h, 18, 'rgba(10,13,28,.45)'); box(x, y, w, h, 18, '#FFFFFF');
+  g.beginPath(); g.roundRect(x, y, w, 64, [18, 18, 0, 0]); g.fillStyle = '#DFE7F3'; g.fill();
+  text('Remote Blackout settings', x + 32, y + 43, 600, 32, C.ink);
+  text('Black out the screens for', x + 44, y + 128, 600, 36, C.ink);
+  [['Chrome Remote Desktop', 1], ['Moonlight', 1], ['AnyDesk (new)', 0], ['TeamViewer (new)', 0], ['RustDesk (new)', 0]].forEach((r, i) => {
+    const top = y + 164 + i * 84;
+    tick(x + 46, top, 50, r[1] * ramp(t, 44.2 + i * .45, 44.4 + i * .45)); text(r[0], x + 122, top + 39, 400, 40, C.ink);
+  });
+  g.restore();
 }
 
 function endCard(t) {
-  const a = ramp(t, 43, 43.6); if (a <= 0) return;
+  const a = ramp(t, 49, 49.6); if (a <= 0) return;
   g.save(); g.globalAlpha = a; g.fillStyle = C.night; g.fillRect(0, 0, 1920, 1080);
   const off = { power: 0, cover: 1, toast: 0, lock: 0, phone: 1 };
   g.save(); g.translate(120, 150); g.scale(.8, .8); monitor(12, 12, off, 0, t); monitor(546, 12, off, 1, t); g.restore();
   g.globalAlpha = a;
   g.fillStyle = C.sun; g.fillRect(ROOM, 0, 650, 560); disc(1800, 130, 104, C.sunLight);
   phone(1355, 158, 1, off, t); g.globalAlpha = a;
-  text('SunshineBlackout', 112, 760, 600, 176, '#fff');
-  text('A small Windows program. No admin rights needed.', 122, 858, 400, 50, '#fff');
-  text('The code and setup steps are in this repository.', 122, 926, 400, 50, C.sunLight);
+  text('Remote Blackout', 112, 760, 600, 176, '#fff');
+  text('For Chrome Remote Desktop, Moonlight and more.', 122, 858, 400, 50, '#fff');
+  text('A small, free Windows program. No admin rights needed.', 122, 926, 400, 50, C.sunLight);
   g.restore();
 }
 
 function draw(t) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.textBaseline = 'alphabetic';
   const s = state(t);
-  if (t < 43.7) { room(t, s); elsewhere(t, s); link(t, s); words(t); }
+  if (t < 49.7) { room(t, s); elsewhere(t, s); link(t, s); settings(t); words(t); }
   endCard(t);
 }
 
