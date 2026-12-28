@@ -1,9 +1,10 @@
 # Built locally with build.ps1
 *.exe
 
+# What this user chose, including their private shortcut
+settings.txt
+settings.txt.new
+
 # Written while the tool runs
 blackout.log
 monitors-off.flag
-
-# The shortcut this user chose: keep it private
-shortcut.txt
