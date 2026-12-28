@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<!-- Source of docs/explainer.mp4. Open it in a browser to play it.
+     Every frame is drawn by draw(seconds), so a renderer can ask for any moment. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SunshineBlackout explainer</title>
+<style>html,body{margin:0;background:#161B42;height:100%}canvas{display:block;width:100%;max-height:100vh;object-fit:contain}</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const canvas = document.getElementById('c'), g = canvas.getContext('2d', { alpha: false });
+const DURATION = 48, FPS = 30;
+const C = { night: '#232A52', lit: '#8DB2E8', ink: '#161B42', white: '#F1F4FA', desk: '#7A4638', sun: '#F4BE45',
+            sunLight: '#F9D57E', table: '#1F6F6B', coral: '#E4604A', sky: '#A9D8F0', sky2: '#5E9FD6', hill: '#3E8E7E' };
+const ROOM = 1270, BAND = 790;
+
+const clamp = x => Math.max(0, Math.min(1, x));
+const ramp = (t, a, b) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const font = (weight, size) => { g.font = weight + ' ' + size + 'px Bahnschrift, "Segoe UI", sans-serif'; };
+function text(s, x, y, weight, size, color, align) { font(weight, size); g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(s, x, y); }
+function box(x, y, w, h, r, color) { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = color; g.fill(); }
+function disc(x, y, r, color) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = color; g.fill(); }
+
+// ---------- What happens when ----------
+function state(t) {
+  const s = {};
+  s.connected = (t >= 1.2 && t < 28.8) || t >= 33.6;
+  s.phone = t < 20 ? ramp(t, 1.2, 1.5) : t < 31 ? 1 - ramp(t, 28.8, 29.0) : ramp(t, 33.6, 33.9);
+  if (t < 15) s.cover = ramp(t, 10.9, 11.1);
+  else if (t < 25) s.cover = 1 - 0.62 * (ramp(t, 16.2, 16.9) - ramp(t, 17.9, 18.3)); // lifted for a moment, to show what it is
+  else if (t < 32) s.cover = t < 29.2 ? 1 : 0;
+  else s.cover = ramp(t, 34.0, 34.2) - ramp(t, 36.1, 36.3);
+  s.power = t < 28 ? 1 - ramp(t, 24.4, 24.55) : ramp(t, 30.8, 31.2);
+  s.toast = ramp(t, 20.2, 20.6) - ramp(t, 25.6, 25.9);
+  s.lock = ramp(t, 40.6, 40.9);
+  // The visitor: comes to look, leaves when there is nothing to see, and returns for the notification
+  const path = [[5.2, -200], [6.4, 635], [12.6, 635], [14.0, -200], [20.7, -200], [21.7, 635], [25.6, 635], [27.0, -200]];
+  s.visitor = -200;
+  for (let i = 0; i + 1 < path.length; i++) if (t >= path[i][0]) s.visitor = path[i][1] + (path[i + 1][1] - path[i][1]) * ramp(t, path[i][0], path[i + 1][0]);
+  s.walking = [[5.2, 6.4], [12.6, 14.0], [20.7, 21.7], [25.6, 27.0]].some(p => t > p[0] && t < p[1]);
+  return s;
+}
+
+// ---------- The desktop, drawn the same way on the monitor and on the phone (480 x 270) ----------
+function wallpaper() {
+  const w = g.createLinearGradient(0, 0, 0, 270); w.addColorStop(0, C.sky2); w.addColorStop(1, C.sky);
+  g.fillStyle = w; g.fillRect(0, 0, 480, 270);
+  g.fillStyle = C.hill; g.beginPath(); g.ellipse(120, 300, 260, 90, 0, 0, 7); g.fill();
+  g.fillStyle = '#2F7568'; g.beginPath(); g.ellipse(400, 310, 240, 90, 0, 0, 7); g.fill();
+}
+function taskbar() {
+  g.fillStyle = 'rgba(22,27,66,.88)'; g.fillRect(0, 252, 480, 18);
+  ['#F1F4FA', C.sun, C.sky, C.coral, '#7CC6A4'].forEach((c, i) => box(202 + i * 17, 256, 10, 10, 2.5, c));
+}
+function win(x, y, w, h, title) {
+  box(x + 3, y + 5, w, h, 6, 'rgba(22,27,66,.28)');
+  box(x, y, w, h, 6, '#FFFFFF');
+  g.beginPath(); g.roundRect(x, y, w, 21, [6, 6, 0, 0]); g.fillStyle = '#DFE7F3'; g.fill();
+  text(title, x + 10, y + 15, 600, 12, C.ink);
+  disc(x + w - 12, y + 10.5, 3.6, C.coral);
+}
+function mainDesktop(t, s) {
+  wallpaper();
+  win(78, 22, 324, 212, 'Payslip');
+  const rows = [['Basic pay', '1,480'], ['Overtime', '215'], ['Allowance', '130'], ['Deductions', '96'], ['Total', '1,729']];
+  const step = t / 1.3, at = i => 58 + (((i * 2) % 5) + 5) % 5 * 34;
+  const cy = at(Math.floor(step)) + (at(Math.floor(step) + 1) - at(Math.floor(step))) * ramp(step % 1, .25, .75);
+  box(88, cy - 11, 304, 27, 4, '#FBE6B4');
+  rows.forEach((r, i) => {
+    text(r[0], 100, 66 + i * 34, i === 4 ? 700 : 400, 15, C.ink);
+    text(r[1], 380, 66 + i * 34, i === 4 ? 700 : 400, 15, C.ink, 'right');
+  });
+  taskbar();
+  if (s.lock < 1) { // mouse pointer
+    const x = 262 + 26 * Math.sin(t * .9), y = cy;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 19); g.lineTo(x + 4.6, y + 14.6); g.lineTo(x + 8, y + 21.6); g.lineTo(x + 11, y + 20.2);
+    g.lineTo(x + 7.8, y + 13.4); g.lineTo(x + 13.6, y + 13.2); g.closePath();
+    g.fillStyle = '#fff'; g.strokeStyle = C.ink; g.lineWidth = 1.6; g.fill(); g.stroke();
+  }
+}
+function sideDesktop(t) {
+  wallpaper();
+  win(46, 22, 250, 212, 'Messages');
+  g.save(); g.beginPath(); g.rect(46, 44, 250, 186); g.clip();
+  const n = t / 2.4, first = Math.floor(n), slide = ramp(n % 1, 0, .16);
+  for (let k = 0; k < 7; k++) {
+    const id = first - k, mine = ((id % 3) + 3) % 3 === 1, w = 92 + (((id * 37) % 60) + 60) % 60, y = 198 - k * 36 + (1 - slide) * 36;
+    box(mine ? 286 - w : 56, y, w, 27, 9, mine ? C.sky2 : '#DFE7F3');
+    box((mine ? 286 - w : 56) + 11, y + 10.5, w - 34, 6, 3, mine ? 'rgba(255,255,255,.8)' : 'rgba(22,27,66,.4)');
+  }
+  g.restore();
+  win(318, 58, 120, 124, 'Photo');
+  g.fillStyle = C.sunLight; g.fillRect(326, 87, 104, 87); disc(400, 112, 12, C.coral);
+  g.fillStyle = C.table; g.beginPath(); g.moveTo(326, 174); g.lineTo(362, 122); g.lineTo(392, 158); g.lineTo(406, 142); g.lineTo(430, 174); g.fill();
+  taskbar();
+}
+function toast(k) {
+  if (k <= 0) return;
+  const x = 316 + (1 - k) * 170;
+  box(x, 194, 156, 50, 7, '#FFFFFF');
+  box(x + 9, 205, 28, 28, 7, C.coral);
+  text('New message', x + 45, 216, 600, 13.5, C.ink);
+  text('Are you home?', x + 45, 233, 400, 12.5, C.ink);
+}
+function lockScreen(k) {
+  if (k <= 0) return;
+  g.globalAlpha *= k; wallpaper(); g.fillStyle = 'rgba(22,27,66,.5)'; g.fillRect(0, 0, 480, 270);
+  text('11:24', 240, 138, 300, 74, '#fff', 'center'); text('Locked', 240, 172, 400, 21, '#fff', 'center');
+}
+
+function monitor(x, y, s, which, t) {
+  box(x - 12, y - 12, 504, 304, 12, '#0F1330');
+  box(x + 200, y + 292, 80, 74, 0, '#0F1330'); box(x + 140, y + 358, 200, 12, 6, '#0F1330');
+  g.save(); g.beginPath(); g.rect(x, y, 480, 270); g.clip(); g.translate(x, y);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 480, 270);
+  if (s.power > 0) {
+    g.globalAlpha = s.power;
+    if (which) mainDesktop(t, s); else sideDesktop(t);
+    g.save(); lockScreen(s.lock); g.restore();
+    g.fillStyle = '#0A0D1C'; g.fillRect(0, 0, 480, 270 * s.cover);
+    if (s.cover > .05 && s.cover < .97) { g.fillStyle = '#3B4478'; g.fillRect(0, 270 * s.cover - 5, 480, 5); }
+    if (which) toast(s.toast);
+  }
+  g.restore();
+  const on = s.power > .5; // power light: white is on, amber is standby
+  disc(x + 462, y + 281, 9, on ? 'rgba(220,235,255,.25)' : 'rgba(240,160,48,.3)'); disc(x + 462, y + 281, 4, on ? '#DCEBFF' : '#F0A030');
+}
+
+function phone(x, y, scale, s, t) {
+  g.save(); g.translate(x, y); g.scale(scale, scale);
+  box(-30, -12, 540, 294, 34, '#0F1330');
+  g.beginPath(); g.roundRect(0, 0, 480, 270, 14); g.clip();
+  g.fillStyle = '#1D234A'; g.fillRect(0, 0, 480, 270);
+  if (s.phone > 0) { g.globalAlpha = s.phone; mainDesktop(t, s); toast(s.toast); g.save(); lockScreen(s.lock); g.restore(); }
+  g.restore();
+}
+
+function room(t, s) {
+  const light = s.power * (1 - s.cover * .97) + s.toast * s.power * .1;
+  g.save(); g.beginPath(); g.rect(0, 0, ROOM, BAND); g.clip();
+  g.fillStyle = C.night; g.fillRect(0, 0, ROOM, BAND);
+  const glow = g.createRadialGradient(635, 325, 120, 635, 325, 860);
+  glow.addColorStop(0, 'rgba(141,178,232,' + .95 * light + ')'); glow.addColorStop(1, 'rgba(141,178,232,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, ROOM, BAND);
+  g.fillStyle = 'rgba(15,19,48,.5)'; g.fillRect(0, 742, ROOM, 48);
+  // desk, PC, keyboard
+  box(96, 596, 26, 160, 0, '#4A2A28'); box(1148, 596, 26, 160, 0, '#4A2A28');
+  box(990, 612, 108, 144, 6, '#0F1330'); disc(1044, 636, 5, '#DCEBFF');
+  box(50, 560, 1170, 38, 6, C.desk);
+  g.fillStyle = 'rgba(15,19,48,' + .5 * (1 - light) + ')'; g.fillRect(50, 560, 1170, 38);
+  g.fillStyle = 'rgba(190,214,250,' + .5 * light + ')'; g.fillRect(56, 560, 1158, 5);
+  monitor(130, 190, s, 0, t); monitor(660, 190, s, 1, t);
+  if (s.visitor > -190) {
+    const x = s.visitor, y = s.walking ? 7 * Math.abs(Math.sin(t * 9)) : 0;
+    g.fillStyle = '#121638'; g.strokeStyle = 'rgba(141,178,232,' + .9 * light + ')'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(x - 138, 800); g.lineTo(x - 138, 628 - y); g.bezierCurveTo(x - 138, 530 - y, x - 70, 516 - y, x - 30, 506 - y);
+    g.lineTo(x + 30, 506 - y); g.bezierCurveTo(x + 70, 516 - y, x + 138, 530 - y, x + 138, 628 - y); g.lineTo(x + 138, 800); g.fill(); g.stroke();
+    g.beginPath(); g.arc(x, 446 - y, 64, 0, 7); g.fill(); g.stroke();
+    box(x - 26, 488 - y, 52, 34, 0, '#121638');
+  }
+  text('Your PC', 60, 84, 600, 40, '#fff');
+  g.restore();
+}
+
+function elsewhere(t, s) {
+  g.save(); g.beginPath(); g.rect(ROOM, 0, 1920 - ROOM, BAND); g.clip();
+  g.fillStyle = C.sun; g.fillRect(ROOM, 0, 650, BAND);
+  disc(1800, 196, 104, C.sunLight);
+  g.fillStyle = C.table; g.fillRect(ROOM, 606, 650, 184);
+  g.fillStyle = 'rgba(22,27,66,.22)'; g.beginPath(); g.ellipse(1595, 640, 262, 17, 0, 0, 7); g.fill();
+  phone(1355, 354, 1, s, t);
+  // coffee
+  g.strokeStyle = C.white; g.lineWidth = 13; g.beginPath(); g.arc(1842, 706, 24, -1.5, 1.6); g.stroke();
+  g.fillStyle = 'rgba(22,27,66,.22)'; g.beginPath(); g.ellipse(1788, 762, 80, 11, 0, 0, 7); g.fill();
+  g.beginPath(); g.roundRect(1732, 664, 112, 98, [6, 6, 38, 38]); g.fillStyle = C.white; g.fill();
+  g.fillStyle = '#4A2A28'; g.beginPath(); g.ellipse(1788, 667, 50, 7, 0, 0, 7); g.fill();
+  text('You, somewhere else', 1320, 84, 600, 40, C.ink);
+  g.restore();
+}
+
+function link(t, s) {
+  if (s.phone < .02) return;
+  [[0, ROOM, '#FFFFFF'], [ROOM, 650, C.ink]].forEach(p => {
+    g.save(); g.beginPath(); g.rect(p[0], 0, p[1], BAND); g.clip();
+    g.globalAlpha = s.phone; g.strokeStyle = p[2]; g.lineWidth = 7; g.lineCap = 'round'; g.setLineDash([.1, 22]); g.lineDashOffset = -t * 44;
+    g.beginPath(); g.moveTo(1010, 164); g.bezierCurveTo(1080, 96, 1470, 96, 1595, 322); g.stroke(); g.restore();
+  });
+}
+
+// ---------- Words ----------
+const captions = [
+  [0, 5, 'You open your PC from your phone.', 'Moonlight or Chrome Remote Desktop shows you the whole desktop.'],
+  [5, 10, 'Anyone near the PC can watch.', 'Everything you open is on its screens too.'],
+  [10, 15, 'SunshineBlackout turns those screens black.', 'You still see your desktop. People near the PC don\u2019t.'],
+  [15, 19.5, 'First, a black cover on every screen.', 'It appears within a second, and the remote view doesn\u2019t capture it.'],
+  [19.5, 23.7, 'But notifications can still show on top.', 'Windows draws them above normal windows.'],
+  [23.7, 28, 'So it switches the monitors off too.', 'Your remote session keeps running.'],
+  [28, 33, 'When you disconnect, the screens come back.', 'This can take about 10 seconds.'],
+  [33, 38, 'Need the screens back sooner?', 'Press your own secret shortcut. You choose it during setup.'],
+  [38, 43.2, 'The PC isn\u2019t locked.', 'Lock it before you disconnect if other people can reach it.']
+];
+function keys(names, t, from, press) {
+  const a = ramp(t, from, from + .3); if (a <= 0) return;
+  g.save(); g.globalAlpha = a; font(600, 40);
+  const widths = names.map(n => Math.max(92, g.measureText(n).width + 52)), total = widths.reduce((p, w) => p + w + 18, -18);
+  let x = 1824 - total;
+  const down = ramp(t, press, press + .1) - ramp(t, press + .45, press + .6);
+  names.forEach((n, i) => {
+    box(x, 858, widths[i], 96, 14, '#A9B4CC'); box(x, 846 + 9 * down, widths[i], 92, 14, down > .3 ? C.sun : '#FFFFFF');
+    if (n === '*') disc(x + widths[i] / 2, 892 + 9 * down, 11, C.ink); // a secret key, shown like a password
+    else text(n, x + widths[i] / 2, 906 + 9 * down, 600, 40, C.ink, 'center');
+    x += widths[i] + 18;
+  });
+  g.restore();
+}
+function timeline(t) {
+  const a = ramp(t, 15, 15.3) - ramp(t, 27.6, 27.9); if (a <= 0) return;
+  const now = ramp(t, 15.4, 16) + 2 * clamp((t - 19.5) / 4.2) + 2 * ramp(t, 23.7, 24.5), X = v => 104 + v * 250;
+  g.save(); g.globalAlpha = a;
+  box(X(0), 990, X(5) - X(0), 8, 4, '#C3CCDF'); box(X(0), 990, Math.max(8, X(now) - X(0)), 8, 4, C.coral);
+  [[0, 'You connect'], [1, 'Black cover within 1 second'], [5, 'Monitors off, about 5 seconds']].forEach(p => {
+    const hit = now >= p[0] - .02; disc(X(p[0]), 994, 13, hit ? C.coral : '#C3CCDF'); disc(X(p[0]), 994, 5.5, C.white);
+    text(p[1], X(p[0]) - 12, 1044, 400, 28, hit ? C.ink : '#6A7394');
+  });
+  g.restore();
+}
+function words(t) {
+  g.fillStyle = C.white; g.fillRect(0, BAND, 1920, 290);
+  captions.forEach(c => {
+    const a = (c[0] === 0 ? 1 : ramp(t, c[0], c[0] + .3)) - ramp(t, c[1] - .25, c[1]); if (a <= 0) return;
+    g.save(); g.globalAlpha = a; text(c[2], 92, 884, 600, 66, C.ink); text(c[3], 94, 944, 400, 37, '#3A4270'); g.restore();
+  });
+  timeline(t);
+  if (t > 33 && t < 38) keys(['*', '*', '*'], Math.min(t, 37.7), 33.6, 35.7);
+  if (t > 38) keys(['Win', 'L'], t, 38.6, 40.2);
+}
+
+function endCard(t) {
+  const a = ramp(t, 43, 43.6); if (a <= 0) return;
+  g.save(); g.globalAlpha = a; g.fillStyle = C.night; g.fillRect(0, 0, 1920, 1080);
+  const off = { power: 0, cover: 1, toast: 0, lock: 0, phone: 1 };
+  g.save(); g.translate(120, 150); g.scale(.8, .8); monitor(12, 12, off, 0, t); monitor(546, 12, off, 1, t); g.restore();
+  g.globalAlpha = a;
+  g.fillStyle = C.sun; g.fillRect(ROOM, 0, 650, 560); disc(1800, 130, 104, C.sunLight);
+  phone(1355, 158, 1, off, t); g.globalAlpha = a;
+  text('SunshineBlackout', 112, 760, 600, 176, '#fff');
+  text('A small Windows program. No admin rights needed.', 122, 858, 400, 50, '#fff');
+  text('The code and setup steps are in this repository.', 122, 926, 400, 50, C.sunLight);
+  g.restore();
+}
+
+function draw(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.textBaseline = 'alphabetic';
+  const s = state(t);
+  if (t < 43.7) { room(t, s); elsewhere(t, s); link(t, s); words(t); }
+  endCard(t);
+}
+
+// #render=0-1440 sends frames to the local renderer. Otherwise the page just plays.
+const job = /render=([\d.,-]+)/.exec(location.hash);
+(async () => {
+  await document.fonts.ready;
+  if (!job) { const t0 = performance.now(); (function tick() { draw(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(tick); })(); return; }
+  let list = [];
+  if (job[1].includes('-')) { const [a, b] = job[1].split('-').map(Number); for (let i = a; i < b; i++) list.push(i); } else list = job[1].split(',').map(Number);
+  for (const i of list) {
+    draw(i / FPS);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', .96));
+    await fetch('/frame/' + i, { method: 'POST', body: blob });
+  }
+  await fetch('/done/' + list[0], { method: 'POST' });
+})();
+</script>
+</body>
+</html>
